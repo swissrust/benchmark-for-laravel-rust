@@ -1,40 +1,68 @@
 ---
 name: benchmark
-description: Measures and optimizes the speed of a Laravel for Rust application with the benchmark-for-laravel-rust package: benchmarks of routes and code, load tests, and before/after comparisons. Use when asked to make something faster, to find out why a page or an API is slow, to check whether a change made things slower, to find an N+1 query, or to find out how much load the application takes.
+description: Measures and optimizes the speed of a Laravel for Rust application with the benchmark-for-laravel-rust package, which runs benchmarks of routes and of code, load tests, and before/after comparisons against a saved baseline with a verdict of faster, slower, or same. Use when asked to make a page, a route, an API, or a query faster, to find out why something is slow, to find an N+1 query, to check whether a change made things slower ("did this help", "is there a regression"), to find out how much load or how many users the application takes, or to add a performance check to CI.
 ---
 
 # Benchmark
 
-The `benchmark` crate measures the running application. Never claim that a change made something faster without a comparison that says so.
+The `benchmark` crate measures the running application from outside, and the application tells what each request cost inside: queries, database time, time on the thread, allocations.
+
+Reach for it to answer "is it slow, why, and did my change help" with numbers. Never claim that a change made something faster without a comparison that says so.
+
+Not the right tool for:
+
+- what production does all day: that is monitoring (`monitor-for-laravel-rust`);
+- which function inside a handler is slow: a profiler such as `cargo flamegraph`;
+- a hot loop to the nanosecond: `criterion` or `divan`;
+- scenarios with several steps, think time, or load from several machines.
+
+## Before measuring
+
+- The application must be running (`cargo run --release -- serve`, or a debug build while iterating). Requests go to the address it listens on, or to `BENCHMARK_URL`.
+- The MCP tools are offered while `APP_DEBUG` is on, or with `BENCHMARK_AGENT_TOOLS=true`. If they are missing, use the commands.
+- `inside` figures and most findings need `BENCHMARK_TOKEN` (32 characters or more, `openssl rand -hex 32`) in the application's environment, and a restart. Ask the user to set it; don't write one into a committed file.
 
 ## The loop
 
-1. **Measure first.** `benchmark_run` with `paths` and `save_as: "before"`. Read `findings` in each report: they name the problem, and for database problems the statement and the line of code that built it.
+1. **Measure and save a baseline.** `benchmark_run` with `paths: "/posts"` and `save_as: "before"`. Read `findings` in each report: they name the problem, and for database problems the statement and the line of code that built it.
 2. **Change one thing.** The smallest change that addresses the top finding.
-3. **Restart the application**, so that it runs the new code. A benchmark of the old process proves nothing.
-4. **Measure again.** `benchmark_run` with the same `paths`, `connections`, and `seconds`, and `compare_with: "before"`.
+3. **Rebuild and restart the application**, so that it runs the new code. A benchmark of the old process proves nothing.
+4. **Compare.** `benchmark_run` with the same `paths`, `connections`, and `seconds`, and `compare_with: "before"`.
 5. **Keep or revert.** Keep the change when the verdict is `faster`. On `same`, measure for more seconds before deciding. On `slower`, revert.
 
 Report the numbers from the comparison (`p50` before and after, and the percent), not adjectives.
 
-## Which tool
+From a terminal, the same loop:
 
-| Question | Tool |
-| --- | --- |
-| Why is this page slow? Did my change help? | `benchmark_run` |
-| How many users can this take? Where does it break? | `benchmark_load` |
-| Is this query or function faster written another way? | `benchmark_code` |
-| What changed between two saved runs? What is saved? | `benchmark_compare` |
+```sh
+laravel bench:run /posts --save before
+# change the code, restart the application
+laravel bench:run /posts --compare before
+```
 
-From a terminal, the same as `laravel bench:run`, `bench:load`, `bench:code`, and `bench:compare`. They take `--json`.
+## Tools and commands
+
+| Question | Tool | Arguments | Command |
+| --- | --- | --- | --- |
+| Why is this page slow? Did my change help? | `benchmark_run` | `paths` (separated by commas), `connections`, `seconds`, `headers`, `save_as`, `compare_with` | `bench:run [paths]` |
+| How much load does it take? Where does it break? | `benchmark_load` | `path`, `steps` (such as `10,50,100`), `seconds`, `headers` | `bench:load <path>` |
+| Is this query or function faster written another way? | `benchmark_code` | `filter`, `seconds`, `save_as`, `compare_with` | `bench:code [filter]` |
+| What changed between two saved runs? What is saved? | `benchmark_compare` | `before`, `after`, `threshold`; without names it lists what is saved | `bench:compare <before> <after>` |
+
+- Give `benchmark_run` its `paths`. Without them it only knows `BENCHMARK_PATHS`; the command falls back to every `GET` route without parameters.
+- `headers` is one `Name: value` a line: `Cookie: laravel_session=...` or `Authorization: Bearer ...` for pages behind a login. `Host`, `Connection`, and `Content-Length` can't be set.
+- The commands take `--json` and `--seconds`. `bench:run` and `bench:code` take `--save`, `--compare`, and `--threshold` (percent, 10 by default); `bench:run` and `bench:load` take `-H`; `bench:run` takes `--connections`, `bench:load` takes `--steps`. Exit codes: `0` fine, `1` something got slower or requests failed in a load test, `2` the benchmark couldn't run.
+- Saved results are JSON files in `storage/benchmark` (`BENCHMARK_STORAGE`). Names are plain, such as `before` or `main`.
 
 ## Reading a report
 
-- `latency.p50` is the usual request, `p95` and `p99` the slow ones. Compare medians first.
-- `inside` is what one request cost in the application, on average: `queries`, `database_ms`, `busy_ms` (time computing), `ms` (total). `inside.ms - inside.busy_ms` is time waiting, mostly for the database.
-- `statements` lists what one request sent to the database, with `times` and `location`. `times` of 5 or more for one statement is an N+1: load the relationship eagerly, or fetch the rows in one query.
-- `inside` is `null` when the application has no `BENCHMARK_TOKEN`. Ask the user to set one (32 characters or more) and restart; don't invent one in a committed file.
-- `inside.debug_build: true` means the numbers are of a debug build. Comparisons still hold, absolute numbers don't. For real numbers the user runs `cargo run --release -- serve`.
+- `latency.p50` is the usual request, `p95` and `p99` the slow ones, in milliseconds. Compare medians first.
+- `inside` is what one request cost in the application, on average: `queries`, `database_ms`, `busy_ms` (time computing), `ms` (total), `longest_poll_ms`, `allocations`. `inside.ms - inside.busy_ms` is time waiting, mostly for the database.
+- `statements` lists what one request sent to the database, with `sql`, `times`, and `location`. `times` of 5 or more for one statement is an N+1: load the relationship eagerly, or fetch the rows in one query.
+- `inside` is `null` when the application has no usable `BENCHMARK_TOKEN`.
+- `inside.debug_build: true` means the numbers are of a debug build. Comparisons still hold, absolute numbers don't.
+- `inside.allocations` is `null` unless `src/main.rs` wraps the allocator: `#[global_allocator] static ALLOCATOR: benchmark::Allocator = benchmark::Allocator::system();`
+- In a comparison, `changes[].verdict` is `faster`, `slower`, `same`, `new`, or `gone`; `regressed` is `true` when anything is `slower`. More queries a request or new failures count as `slower` whatever the timings.
 
 ## What the findings ask for
 
@@ -46,12 +74,12 @@ From a terminal, the same as `laravel bench:run`, `bench:load`, `bench:code`, an
 | CPU-bound | Less serialization and cloning, cached rendering |
 | Allocates many times | Borrow instead of cloning, reserve capacity, reuse buffers |
 | Requests wait before the application handles them | The server is saturated at that many connections: this is its limit, not a bug in the handler |
-| Every answer was a redirect | The page is behind a login: pass `headers` with a session cookie or a token the user gives you |
+| Every answer was a redirect or a 4xx | The page is behind a login, or the path is wrong: pass `headers` with a session cookie or a token the user gives you |
 | Answered with 429 | The rate limiter throttles the test: ask the user before changing a limit |
 
 ## Code benchmarks
 
-To compare two ways of writing something, register both and run them:
+To compare two ways of writing something smaller than a request, register it where the application registers its services, and run it with `benchmark_code` or `laravel bench:code orders`:
 
 ```rust
 benchmark::bench("orders.open_count", || async {
@@ -61,11 +89,18 @@ benchmark::bench("orders.open_count", || async {
 });
 ```
 
-Register them where the application registers its services. The closure runs many times, so it must not leave data behind. Remove benchmarks that were only needed for one comparison.
+The closure returns a `Result`; its `Ok` value is dropped and an error stops the benchmark. It runs many times, so it must not leave data behind. The report is named `code orders.open_count`. The code runs in the process that runs the benchmark, so rebuild before comparing. Remove benchmarks that were only needed for one comparison.
 
-## Limits
+In CI, `laravel bench:code --compare main --threshold 25` exits with `1` when something got slower. Commit the saved results, measured on the same kind of machine.
 
-- The tools only send `GET` requests, to this machine or to hosts in `BENCHMARK_HOSTS`. Don't add a host to that list yourself: it must be the user's own server.
-- One call measures for 40 seconds in total: paths times seconds. Measure few paths at a time.
-- `laravel bench:load --method POST` runs the request for real, thousands of times. Only with the user's say, against a database that can be thrown away.
-- Two runs of unchanged code differ by a few percent. A difference under the threshold is `same`, and that is the honest answer.
+## Mistakes to avoid
+
+- Comparing without a rebuild and a restart: both runs then measure the old code.
+- Comparing with other `connections` than the baseline: the comparison then notes that the timings aren't comparable.
+- Measuring many paths in one call. One call measures for 40 seconds in total (paths, steps, or benchmarks times seconds; 3 seconds each by default, 2 for code), with 200 connections at most, and a caller gets 6 measuring calls a minute.
+- Trusting a difference of a few percent. Two runs of unchanged code differ by that much. A difference under the threshold is `same`, and that is the honest answer; raise `seconds` to see finer differences.
+- Reading the steps of a load test beyond its peak. Read the step where requests a second peak.
+- Adding a host to `BENCHMARK_HOSTS` yourself. Requests only go to this machine; another host must be the user's own server, listed by the user.
+- Running `laravel bench:load --method POST`. The tools only send `GET`; the command runs the request for real, thousands of times. Only with the user's say, against a database that can be thrown away.
+
+Configuration, all findings and their thresholds, and how to read the numbers: see the README sections "Configuration", "Findings", and "Reading the numbers".

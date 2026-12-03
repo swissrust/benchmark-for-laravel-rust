@@ -6,6 +6,8 @@
 
 Benchmarks and load tests for [Laravel for Rust](https://laravel.com/rust) applications. Measure your routes and your code, see what a request costs inside, keep results to compare against, and let an AI agent optimize with numbers instead of guesses.
 
+A page feels slow. A load tool such as `wrk` or `ab` tells you how slow, as one number from outside. It doesn't tell you whether the time went to the database, to your handler, or to waiting for a free thread, and after your fix it doesn't tell you whether the difference is real or noise. This package measures the running application from outside and asks it what each request cost inside:
+
 ```sh
 laravel bench:run
 ```
@@ -22,7 +24,16 @@ laravel bench:run
 ! GET /todo: The slowest requests take far longer than the usual one (p99 143 ms, p50 1.20 ms): look for locks, a pool that runs out of connections, or work that blocks a thread.
 ```
 
-That is a real run, shortened, against an example application with SQLite on a laptop. Your numbers will differ; the point is that every line says what to look at next.
+That is an example of the report, shortened, from an application with SQLite on a laptop. Your numbers will differ; the point is that every line says what to look at next.
+
+What you gain over a load tool and a stopwatch:
+
+- **The cause, not only the number.** Queries, database time, and time on the thread of one request, and for a repeated statement the line of your code that built it.
+- **A verdict after a change.** `bench:run --save main` before, `bench:run --compare main` after: each path is `faster`, `slower`, or `same`, and `slower` fails a CI job.
+- **A check for agents.** An agent measures, changes the code, and measures again, so a change stays only when the comparison says `faster`.
+- **No script to write.** Without arguments it measures every `GET` route without parameters, at the address the application listens on. It only sends requests to this machine, unless you list another host.
+
+It measures when you ask, on one machine. For what production does all day, for a profile of functions, or for simulated users, see [what it doesn't do](#what-it-doesnt-do).
 
 - [What you get](#what-you-get)
 - [Installation](#installation)
@@ -68,7 +79,7 @@ Application::configure().with_providers(|providers| {
 The package counts database queries, so by default it turns on the framework's `database` feature, which your application already uses with a driver. For an application without a database:
 
 ```toml
-benchmark-for-laravel-rust = { version = "0.1", default-features = false }
+benchmark-for-laravel-rust = { version = "0.2", default-features = false }
 ```
 
 ## Measuring paths
@@ -162,6 +173,8 @@ A load test answers a different question: how much can the application take?
 laravel bench:load /api/version --steps 1,8,32,128
 ```
 
+For example:
+
 ```text
 ┌─────────────┬───────┬─────────┬─────────┬─────────┬────────┬─────────┐
 │ Connections ┆ Req/s ┆ p50     ┆ p95     ┆ p99     ┆ Failed ┆ Inside  │
@@ -208,6 +221,25 @@ laravel bench:code orders
 
 The closure returns a `Result`: any future of the application fits, such as a query, a service call, or a function of your own.
 
+The filter matches a part of the name, so `orders` runs both. In the table, and in saved results, they are called `code orders.open_count` and `code orders.report`. To decide between two ways of writing a query, save the first and compare the second:
+
+```sh
+laravel bench:code orders.open_count --save join
+# rewrite the query, build again
+laravel bench:code orders.open_count --compare join
+```
+
+The second command prints the table of the run, and under it the comparison. This one is of a run against unchanged code, from a debug build on a laptop:
+
+```text
+┌────────────────────────┬────────────────────────────┬────────────────────────────┬──────┐
+│ Compared               ┆ p50                        ┆ p95                        ┆      │
+╞════════════════════════╪════════════════════════════╪════════════════════════════╪══════╡
+│ code orders.open_count ┆ 0.07 ms -> 0.07 ms (+1.5%) ┆ 0.08 ms -> 0.09 ms (+9.9%) ┆ same │
+└────────────────────────┴────────────────────────────┴────────────────────────────┴──────┘
+0 faster, 0 slower, 1 unchanged (threshold 10%).
+```
+
 The code runs inside the application, with its database, cache, and services, again and again for `--seconds` (2 by default). The report has the same columns: runs a second, percentiles, queries, database time, allocations. The first three runs warm up caches and the connection pool and aren't counted.
 
 The work runs many times, so it should leave things as it found them. What it returns in `Ok` is dropped; an error stops the benchmark.
@@ -241,11 +273,11 @@ A benchmark counts as **slower** when:
 - a request runs more queries than before, or
 - requests fail that didn't before.
 
-It counts as **faster** when the median shrank by the threshold and the 95th percentile didn't grow. Differences under 0.05 ms at the median are treated as noise, whatever the percentage.
+It counts as **faster** when the median shrank by the threshold and the 95th percentile didn't grow. Differences under 0.05 ms at the median, and under 0.2 ms at the 95th percentile, are treated as noise, whatever the percentage.
 
 ### In CI
 
-`bench:run --compare` and `bench:code --compare` exit with `1` when something got slower, which fails a job. Code benchmarks are the steadier choice there: they don't depend on the network stack of a shared runner.
+`bench:run --compare`, `bench:code --compare`, and `bench:compare` exit with `1` when something got slower, which fails a job. Code benchmarks are the steadier choice there: they don't depend on the network stack of a shared runner.
 
 ```sh
 laravel bench:code --compare main --threshold 25
@@ -355,6 +387,8 @@ let code = benchmark::run_code("posts", 2).await?;
 benchmark::save("main", &reports)?;
 let comparison = benchmark::compare(&benchmark::saved("main")?.reports, &reports, 10.0);
 ```
+
+These return `Result<_, String>`. A `Report` carries what the table shows and more: `reports[0].latency.p50` in milliseconds, `reports[0].inside` with the queries and the database time of one request, and `reports[0].findings` as sentences. `comparison.regressed` is `true` when something got slower, and `comparison.summary` reads `1 faster, 0 slower, 1 unchanged (threshold 10%).`
 
 ## What it doesn't do
 
