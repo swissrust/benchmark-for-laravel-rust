@@ -298,13 +298,13 @@ With the [MCP package](https://crates.io/crates/mcp-for-laravel-rust) installed,
 
 That makes optimizing a loop with a check at the end:
 
-1. `benchmark_run` with `save_as: "before"`. The findings name the problem and the line: *one request ran the same statement 20 times, built at `src/http/handlers/posts.rs:42`: a likely N+1.*
+1. `benchmark_run` with `save_as: "before"`. The findings name the problem and the line: *One request ran the same statement 20 times (SELECT * FROM comments WHERE post_id = ?, built at src/http/handlers/posts.rs:42:9): a likely N+1.*
 2. The agent changes the code and restarts the application.
 3. `benchmark_run` with `compare_with: "before"`. The change stays only if the comparison says `faster`.
 
-A caller with a token of its own (`MCP_TOKENS`) needs an ability for these tools: `benchmark.read` for `benchmark_compare`; `benchmark.run` for `benchmark_run`, `benchmark_load`, `benchmark_code`. The owner of `MCP_TOKEN` and `mcp:serve` at the terminal may call them all. One caller may call `benchmark_run` and `benchmark_load` and `benchmark_code` 6 times a minute.
+A caller with a token of its own (`MCP_TOKENS`) needs an ability for these tools: `benchmark.read` for `benchmark_compare`; `benchmark.run` for `benchmark_run`, `benchmark_load`, `benchmark_code`. The owner of `MCP_TOKEN` and `mcp:serve` at the terminal may call them all. One caller may call each of `benchmark_run`, `benchmark_load`, and `benchmark_code` 6 times a minute.
 
-The package ships an [agent skill](https://agentskills.io) that teaches this loop, which `laravel mcp:install` writes to `.agents/skills`.
+The package ships an [agent skill](https://agentskills.io) that teaches this loop. `laravel mcp:install` writes it to `.agents/skills`.
 
 Agents are kept on a short lead:
 

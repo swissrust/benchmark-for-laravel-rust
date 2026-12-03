@@ -52,10 +52,12 @@ laravel bench:run /posts --compare before
 - Give `benchmark_run` its `paths`. Without them it only knows `BENCHMARK_PATHS`; the command falls back to every `GET` route without parameters.
 - `headers` is one `Name: value` a line: `Cookie: laravel_session=...` or `Authorization: Bearer ...` for pages behind a login. `Host`, `Connection`, and `Content-Length` can't be set.
 - The commands take `--json` and `--seconds`. `bench:run` and `bench:code` take `--save`, `--compare`, and `--threshold` (percent, 10 by default); `bench:run` and `bench:load` take `-H`; `bench:run` takes `--connections`, `bench:load` takes `--steps`. Exit codes: `0` fine, `1` something got slower or requests failed in a load test, `2` the benchmark couldn't run.
-- Saved results are JSON files in `storage/benchmark` (`BENCHMARK_STORAGE`). Names are plain, such as `before` or `main`.
+- `compare_with` in `benchmark_run` and `benchmark_code` compares with a threshold of 10 percent. For another threshold, save both runs and call `benchmark_compare`.
+- Saved results are JSON files in `storage/benchmark` (`BENCHMARK_STORAGE`). Names are plain, such as `before` or `main`: letters, digits, `_`, `-`, and `.`, 64 characters at most.
 
 ## Reading a report
 
+- `benchmark_run` and `benchmark_code` answer with `reports`, one for each path or benchmark, after `comparison` (with `compare_with`), `saved_as` (with `save_as`), and a `note` when no report has `inside`. `benchmark_load` answers with `load_test`: its `steps` (a report each), `best_connections`, `most_per_second`, and a `summary` in words. `benchmark_compare` answers with `comparison`, or with `saved`, the names, when it is given no two names.
 - `latency.p50` is the usual request, `p95` and `p99` the slow ones, in milliseconds. Compare medians first.
 - `inside` is what one request cost in the application, on average: `queries`, `database_ms`, `busy_ms` (time computing), `ms` (total), `longest_poll_ms`, `allocations`. `inside.ms - inside.busy_ms` is time waiting, mostly for the database.
 - `statements` lists what one request sent to the database, with `sql`, `times`, and `location`. `times` of 5 or more for one statement is an N+1: load the relationship eagerly, or fetch the rows in one query.
@@ -97,7 +99,7 @@ In CI, `laravel bench:code --compare main --threshold 25` exits with `1` when so
 
 - Comparing without a rebuild and a restart: both runs then measure the old code.
 - Comparing with other `connections` than the baseline: the comparison then notes that the timings aren't comparable.
-- Measuring many paths in one call. One call measures for 40 seconds in total (paths, steps, or benchmarks times seconds; 3 seconds each by default, 2 for code), with 200 connections at most, and a caller gets 6 measuring calls a minute.
+- Measuring many paths in one call. One call measures for 40 seconds in total (paths, steps, or benchmarks times seconds; 3 seconds each by default, 2 for code), with 200 connections at most, and a caller may call each of the three measuring tools 6 times a minute.
 - Trusting a difference of a few percent. Two runs of unchanged code differ by that much. A difference under the threshold is `same`, and that is the honest answer; raise `seconds` to see finer differences.
 - Reading the steps of a load test beyond its peak. Read the step where requests a second peak.
 - Adding a host to `BENCHMARK_HOSTS` yourself. Requests only go to this machine; another host must be the user's own server, listed by the user.
