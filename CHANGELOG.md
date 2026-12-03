@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.0
+
+- The tools for agents need an ability from callers with a token of their own: `benchmark.read` for `benchmark_compare`; `benchmark.run` for `benchmark_run`, `benchmark_load`, `benchmark_code`. Nothing changes for `MCP_TOKEN` and for `mcp:serve`.
+- One caller may call `benchmark_run` and `benchmark_load` and `benchmark_code` 6 times a minute.
+- Needs MCP for Laravel Rust 1.2.
+
 ## 0.1.0
 
 - `bench:run` measures paths of the running application: requests a second, latency percentiles, failures. Without paths, every `GET` route without parameters.

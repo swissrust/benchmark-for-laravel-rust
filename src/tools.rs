@@ -33,6 +33,8 @@ pub(crate) fn register(offered: bool) {
         .optional_text("compare_with", "The name of saved results to compare these with.")
         .closed_world()
         .when(move || offered)
+        .requires("benchmark.run")
+        .limit(6, std::time::Duration::from_secs(60))
         .handle(|arguments| async move {
             let config = crate::runner::config();
             let given = arguments["paths"].as_str().or(config.paths.as_deref()).unwrap_or_default();
@@ -66,6 +68,8 @@ pub(crate) fn register(offered: bool) {
         .optional_text("headers", "Headers to send, one a line, each as `Name: value`.")
         .closed_world()
         .when(move || offered)
+        .requires("benchmark.run")
+        .limit(6, std::time::Duration::from_secs(60))
         .handle(|arguments| async move {
             let steps = steps_of(arguments["steps"].as_str().unwrap_or("10,50,100"))?;
             if steps.iter().any(|step| *step > MOST_CONNECTIONS) {
@@ -92,6 +96,8 @@ pub(crate) fn register(offered: bool) {
         .optional_text("compare_with", "The name of saved results to compare these with.")
         .closed_world()
         .when(move || offered)
+        .requires("benchmark.run")
+        .limit(6, std::time::Duration::from_secs(60))
         .handle(|arguments| async move {
             let filter = arguments["filter"].as_str().unwrap_or_default();
             let seconds = arguments["seconds"].as_u64().unwrap_or(2).max(1);
@@ -120,6 +126,7 @@ pub(crate) fn register(offered: bool) {
         .closed_world()
         .idempotent()
         .when(move || offered)
+        .requires("benchmark.read")
         .handle(|arguments| async move {
             let (Some(before), Some(after)) = (arguments["before"].as_str(), arguments["after"].as_str()) else {
                 return Ok(json!({ "saved": crate::saved_names() }));

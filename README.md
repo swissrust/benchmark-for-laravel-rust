@@ -270,6 +270,8 @@ That makes optimizing a loop with a check at the end:
 2. The agent changes the code and restarts the application.
 3. `benchmark_run` with `compare_with: "before"`. The change stays only if the comparison says `faster`.
 
+A caller with a token of its own (`MCP_TOKENS`) needs an ability for these tools: `benchmark.read` for `benchmark_compare`; `benchmark.run` for `benchmark_run`, `benchmark_load`, `benchmark_code`. The owner of `MCP_TOKEN` and `mcp:serve` at the terminal may call them all. One caller may call `benchmark_run` and `benchmark_load` and `benchmark_code` 6 times a minute.
+
 The package ships an [agent skill](https://agentskills.io) that teaches this loop, which `laravel mcp:install` writes to `.agents/skills`.
 
 Agents are kept on a short lead:
