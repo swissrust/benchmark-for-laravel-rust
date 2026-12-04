@@ -79,7 +79,7 @@ Application::configure().with_providers(|providers| {
 The package counts database queries, so by default it turns on the framework's `database` feature, which your application already uses with a driver. For an application without a database:
 
 ```toml
-benchmark-for-laravel-rust = { version = "0.2", default-features = false }
+benchmark-for-laravel-rust = { version = "0.3", default-features = false }
 ```
 
 ## Measuring paths

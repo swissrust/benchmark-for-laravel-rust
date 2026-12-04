@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.0
+
+- Needs Laravel for Rust 0.2 and MCP for Laravel Rust 2. An application on Laravel for Rust 0.1 stays on version 0.2 of this package. Nothing else changes: no code or configuration of an application needs to be touched for this package.
+
 ## 0.2.0
 
 - The tools for agents need an ability from callers with a token of their own: `benchmark.read` for `benchmark_compare`; `benchmark.run` for `benchmark_run`, `benchmark_load`, `benchmark_code`. Nothing changes for `MCP_TOKEN` and for `mcp:serve`.
